@@ -92,7 +92,7 @@ With the .NET 11 SDK, run the type mapping and SQL translation tests without a d
 dotnet test EFCore.OpenEdge.sln -c Release --filter "FullyQualifiedName~.Unit."
 ```
 
-For the full suite, use a **disposable OpenEdge database**. The test setup creates, clears and reseeds the `PUB.*_TEST_PROVIDER` tables. Copy `test/EFCore.OpenEdge.FunctionalTests/appsettings.example.json` to `appsettings.json` in the same directory and set `ConnectionStrings:OpenEdgeConnection` to the test database's ODBC connection string.
+For the full suite, use a **disposable OpenEdge database**. Before each integration test, the suite creates any missing `PUB.*_TEST_PROVIDER` tables, clears them and reloads the sample data. Copy `test/EFCore.OpenEdge.FunctionalTests/appsettings.example.json` to `appsettings.json` in the same directory and set `ConnectionStrings:OpenEdgeConnection` to the test database's ODBC connection string.
 
 ```bash
 dotnet test EFCore.OpenEdge.sln -c Release

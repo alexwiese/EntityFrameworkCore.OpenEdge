@@ -5,21 +5,6 @@ namespace EFCore.OpenEdge.FunctionalTests.Shared
 {
     public static class TestDataSeeder
     {
-        private static bool _databaseInitialized = false;
-        private static readonly object _lock = new();
-
-        public static void EnsureSeeded(string connectionString)
-        {
-            lock (_lock)
-            {
-                if (!_databaseInitialized)
-                {
-                    SetupDatabase(connectionString);
-                    _databaseInitialized = true;
-                }
-            }
-        }
-        
         // Helper method to check if table exists
         private static bool TableExists(string tableName, OdbcConnection connection, OdbcTransaction transaction)
         {
@@ -33,7 +18,10 @@ namespace EFCore.OpenEdge.FunctionalTests.Shared
             return Convert.ToInt64(result) > 0;
         }
 
-        private static void SetupDatabase(string connectionString)
+        /// <summary>
+        /// Restores the baseline for each test because update and concurrency tests commit their transactions.
+        /// </summary>
+        public static void Reset(string connectionString)
         {
             using var connection = new OdbcConnection(connectionString);
             connection.Open();
