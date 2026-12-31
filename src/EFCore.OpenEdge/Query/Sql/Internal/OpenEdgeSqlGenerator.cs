@@ -1,7 +1,5 @@
 using System;
-using System.Linq;
 using System.Linq.Expressions;
-using EntityFrameworkCore.OpenEdge.Extensions;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -12,47 +10,28 @@ namespace EntityFrameworkCore.OpenEdge.Query.Sql.Internal
     {
         private bool _existsConditional;
         private readonly IRelationalTypeMappingSource _typeMappingSource;
-            
+
+        /// <inheritdoc />
         public OpenEdgeSqlGenerator(
             QuerySqlGeneratorDependencies dependencies,
-            IRelationalTypeMappingSource typeMappingSource
-            ) : base(dependencies)
+            IRelationalTypeMappingSource typeMappingSource)
+            : base(dependencies)
         {
-            _typeMappingSource = typeMappingSource;
+            this._typeMappingSource = typeMappingSource;
         }
 
-        protected override Expression VisitParameter(ParameterExpression parameterExpression)
+        protected override Expression VisitSqlParameter(SqlParameterExpression parameter)
         {
-            var parameterName = Dependencies.SqlGenerationHelper.GenerateParameterName(parameterExpression.Name);
+            // ODBC requires a binding for every occurrence, even when EF reuses a parameter.
+            ISqlGenerationHelper helper = base.Dependencies.SqlGenerationHelper;
+            string name = $"{parameter.Name}_{base.Sql.Parameters.Count}";
+            string parameterName = helper.GenerateParameterName(name);
+            RelationalTypeMapping mapping = parameter.TypeMapping ?? this._typeMappingSource.GetMapping(parameter.Type);
+            base.Sql.AddParameter(parameter.InvariantName, parameterName, mapping, parameter.IsNullable);
 
-            // Register the parameter for later binding
-            if (Sql.Parameters
-                .All(p => p.InvariantName != parameterExpression.Name))
-            {
-                var typeMapping
-                    = _typeMappingSource.GetMapping(parameterExpression.Type);
-
-                /*
-                 * What this essentially means is that a standard SQL query like this:
-                 *   WHERE Name = @p0 AND Age = @p1
-                 *
-                 * Needs to be converted to this (for OpenEdge): 
-                 *   WHERE Name = ? AND Age = ?
-                 *
-                 * The parameters are still tracked internally, but the SQL uses positional placeholders.
-                 */
-                Sql.AddParameter(
-                    parameterExpression.Name,
-                    parameterName,
-                    typeMapping,
-                    parameterExpression.Type.IsNullableType());
-            }
-
-            // Named parameters not supported in the command text
-            // Need to use '?' instead
-            Sql.Append("?"); // This appears to be OpenEdge specific!
-
-            return parameterExpression;
+            string placeholder = helper.GenerateParameterNamePlaceholder(name);
+            base.Sql.Append(placeholder);
+            return parameter;
         }
 
         protected override Expression VisitConditional(ConditionalExpression conditionalExpression)
@@ -154,16 +133,17 @@ namespace EntityFrameworkCore.OpenEdge.Query.Sql.Internal
 
         protected override Expression VisitSqlFunction(SqlFunctionExpression sqlFunctionExpression)
         {
-            // Handle COUNT(*) to cast result to INT to match EF Core expectations. This ensures that 'COUNT(*)' function is wrapped inside 'CAST (... AS INT)'.
-            // The generated SQL will now be 'CAST(COUNT(*) AS INT)'
-            // if (string.Equals(sqlFunctionExpression.Name, "COUNT", StringComparison.OrdinalIgnoreCase))
-            // {
-            //     Sql.Append("CAST(");
-            //     base.VisitSqlFunction(sqlFunctionExpression);
-            //     Sql.Append(" AS INT)");
-            //     return sqlFunctionExpression;
-            // }
-            
+            // OpenEdge returns BIGINT for COUNT. LINQ Count reads Int32 while LongCount reads Int64.
+            if (sqlFunctionExpression.IsBuiltIn
+                && sqlFunctionExpression.Type == typeof(int)
+                && string.Equals(sqlFunctionExpression.Name, "COUNT", StringComparison.OrdinalIgnoreCase))
+            {
+                base.Sql.Append("CAST(");
+                base.VisitSqlFunction(sqlFunctionExpression);
+                base.Sql.Append(" AS INT)");
+                return sqlFunctionExpression;
+            }
+
             return base.VisitSqlFunction(sqlFunctionExpression);
         }
 

@@ -1,31 +1,27 @@
-using System;
 using EFCore.OpenEdge.FunctionalTests.TestUtilities;
 using Microsoft.EntityFrameworkCore;
+using Xunit;
 
 namespace EFCore.OpenEdge.FunctionalTests.Shared
 {
-    public abstract class ECommerceTestBase : OpenEdgeTestBase, IDisposable
+    // All integration tests share the same tables, including tests that commit writes.
+    [Collection("OpenEdge database")]
+    public abstract class ECommerceTestBase : OpenEdgeTestBase
     {
         protected ECommerceTestBase()
         {
-            // Ensure database is seeded with test data
-            TestDataSeeder.EnsureSeeded(ConnectionString);
+            TestDataSeeder.Reset(base.ConnectionString);
         }
 
         protected ECommerceTestContext CreateContext()
         {
-            var options = CreateOptionsBuilder<ECommerceTestContext>().Options;
-            var context = new ECommerceTestContext(options);
-            
-            // Disable savepoints for OpenEdge compatibility
-            context.Database.AutoSavepointsEnabled = false;
-            
-            return context;
-        }
+            DbContextOptions<ECommerceTestContext> options = base.CreateOptionsBuilder<ECommerceTestContext>().Options;
+            ECommerceTestContext context = new ECommerceTestContext(options);
 
-        public override void Dispose()
-        {
-            base.Dispose();
+            // OpenEdge does not support savepoints.
+            context.Database.AutoSavepointsEnabled = false;
+
+            return context;
         }
     }
 }

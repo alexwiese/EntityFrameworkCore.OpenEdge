@@ -62,10 +62,10 @@ This phase translates the generic LINQ expression tree into a relational-specifi
 *   **Input:** `SelectExpression` tree with parameter placeholders.
 *   **Output:** `SelectExpression` tree with literal values for `OFFSET`/`FETCH` and converted boolean parameters.
 *   **Component:** `OpenEdgeParameterBasedSqlProcessor`.
-*   **Responsibility:** This is an intermediate stage that has access to both the query expression and the actual parameter values.
-*   **OpenEdge Customizations:**
-    *   **OffsetValueInliningExpressionVisitor:** OpenEdge SQL requires `OFFSET` and `FETCH` clauses to use literal integer values, not parameters. This visitor finds `SqlParameterExpression` nodes for `Offset` and `Limit` and replaces them with `SqlConstantExpression` nodes containing the actual integer values.
-    *   **BooleanParameterConversionVisitor:** Converts boolean parameters to integer constants (0/1) for comparisons, since OpenEdge stores booleans as integers.
+
+After EF Core processes nullability, `ParameterInliningVisitor` replaces paging parameters with integer literals in each `SELECT`, including subqueries. It also translates boolean values in equality and inequality comparisons to `0` or `1`.
+
+The visitor reads runtime values through EF Core 11's `ParametersCacheDecorator.GetAndDisableCaching()`. This prevents EF from reusing a command containing values from a previous execution. Queries that use ordinary bound parameters remain eligible for caching.
 
 ---
 
@@ -75,10 +75,10 @@ This phase translates the generic LINQ expression tree into a relational-specifi
 *   **Component:** `OpenEdgeSqlGenerator`.
 *   **Responsibility:** Traverses the `SelectExpression` tree and generates the final, executable OpenEdge SQL text.
 *   **OpenEdge Customizations:**
-    *   **Parameters:** Replaces EF Core's named parameters (`@p0`) with positional `?` placeholders required by the OpenEdge ODBC driver (`VisitParameter`).
+    *   **Parameters** — `VisitSqlParameter` registers one binding per occurrence in SQL order. `OpenEdgeSqlGenerationHelper` preserves distinct parameter names for EF Core and emits a `?` placeholder for ODBC.
     *   **Paging:** Generates the `OFFSET <literal> ROWS FETCH NEXT <literal> ROWS ONLY` clause. It intentionally skips the `TOP` clause to avoid conflicts (`GenerateLimitOffset`, `GenerateTop`).
     *   **Boolean Projections:** Wraps boolean expressions in `SELECT` clauses with `CASE WHEN ... THEN 1 ELSE 0 END` (`VisitProjection`).
-    *   **Functions:** Casts the result of `COUNT(*)` to `INT` to align with EF Core's expectations (`VisitSqlFunction`).
+    *   **Functions** — `VisitSqlFunction` casts `COUNT` to `INT` for LINQ `Count()` and preserves OpenEdge's 64-bit result for `LongCount()`.
     *   **Literals:** Formats `DateTime` constants into the OpenEdge-specific `{ ts '...' }` syntax (`VisitConstant`).
     *   **EXISTS:** Implements a workaround for `EXISTS` conditionals by selecting from the `pub."_File"` metaschema table (`VisitConditional`).
 
@@ -155,7 +155,7 @@ This design ensures thread safety through instance-based state (not static) and 
 │ ┌─────────────────────────────┐ │
 │ │ OpenEdgeSqlGenerator        │ │  ← Main SQL generator
 │ │ └─ GenerateLimitOffset()   │ │  ← Generates "OFFSET 5 ROWS..."
-│ │ └─ VisitParameter()        │ │  ← Generates "?" for other params
+│ │ └─ VisitSqlParameter()     │ │  ← Generates "?" for other params
 │ │ └─ VisitProjection()       │ │  ← Generates "CASE WHEN..."
 │ └─────────────────────────────┘ │
 └─────────┬───────────────────────┘

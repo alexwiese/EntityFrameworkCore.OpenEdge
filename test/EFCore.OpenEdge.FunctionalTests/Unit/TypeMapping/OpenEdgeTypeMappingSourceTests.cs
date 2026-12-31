@@ -1,40 +1,34 @@
-using EntityFrameworkCore.OpenEdge.Storage.Internal.Mapping;
-using FluentAssertions;
-using Microsoft.EntityFrameworkCore.Storage;
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Linq;
-using Microsoft.EntityFrameworkCore.Storage.Json;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Moq;
+using EntityFrameworkCore.OpenEdge.Extensions;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace EFCore.OpenEdge.FunctionalTests.Unit.TypeMapping
 {
-    public class OpenEdgeTypeMappingSourceTests
+    public sealed class OpenEdgeTypeMappingSourceTests : IDisposable
     {
-        private readonly OpenEdgeTypeMappingSource _typeMappingSource;
+        private readonly ServiceProvider _services;
+        private readonly IRelationalTypeMappingSource _typeMappingSource;
 
+        /// <summary>
+        /// Uses the same type mapping services as an OpenEdge context.
+        /// </summary>
         public OpenEdgeTypeMappingSourceTests()
         {
-            var valueConverterSelector = CreateValueConverterSelector();
-            var plugins = Enumerable.Empty<ITypeMappingSourcePlugin>();
-            var relationalPlugins = Enumerable.Empty<IRelationalTypeMappingSourcePlugin>();
-            var jsonValueReaderWriterSource = new Mock<IJsonValueReaderWriterSource>().Object;
-            
-            var dependencies = new TypeMappingSourceDependencies(valueConverterSelector, jsonValueReaderWriterSource, plugins);
-            var relationalDependencies = new RelationalTypeMappingSourceDependencies(relationalPlugins);
-            
-            _typeMappingSource = new OpenEdgeTypeMappingSource(dependencies, relationalDependencies);
+            this._services = new ServiceCollection()
+                .AddEntityFrameworkOpenEdge()
+                .BuildServiceProvider();
+            this._typeMappingSource = this._services.GetRequiredService<IRelationalTypeMappingSource>();
         }
-        
-        private static IValueConverterSelector CreateValueConverterSelector()
+
+        /// <inheritdoc />
+        public void Dispose()
         {
-            var mock = new Mock<IValueConverterSelector>();
-            mock.Setup(x => x.Select(It.IsAny<Type>(), It.IsAny<Type>()))
-                .Returns(Enumerable.Empty<ValueConverterInfo>());
-            return mock.Object;
+            this._services.Dispose();
         }
 
         public static IEnumerable<object[]> ClrTypeMappingData =>
@@ -45,6 +39,7 @@ namespace EFCore.OpenEdge.FunctionalTests.Unit.TypeMapping
                 new object[] { typeof(short), "smallint", DbType.Int16 },
                 new object[] { typeof(byte), "tinyint", DbType.Byte },
                 new object[] { typeof(bool), "bit", null },
+                new object[] { typeof(DateOnly), "date", DbType.Date },
                 new object[] { typeof(DateTime), "datetime", DbType.DateTime },
                 new object[] { typeof(DateTimeOffset), "datetime-tz", DbType.DateTimeOffset },
                 new object[] { typeof(TimeSpan), "time", DbType.Time },
@@ -54,18 +49,19 @@ namespace EFCore.OpenEdge.FunctionalTests.Unit.TypeMapping
                 new object[] { typeof(byte[]), "binary", DbType.Binary }
             };
 
+        /// <summary>Checks the default store type and database type for each CLR type.</summary>
         [Theory]
         [MemberData(nameof(ClrTypeMappingData))]
         public void FindMapping_WithClrType_ShouldReturnCorrectMapping(Type clrType, string expectedStoreType, DbType? expectedDbType)
         {
             // Act
-            var result = (RelationalTypeMapping) _typeMappingSource.FindMapping(clrType);
+            RelationalTypeMapping result = this._typeMappingSource.FindMapping(clrType);
 
             // Assert
             result.Should().NotBeNull();
             result.ClrType.Should().Be(clrType);
             result.StoreType.Should().Be(expectedStoreType);
-            
+
             if (expectedDbType.HasValue)
             {
                 result.DbType.Should().Be(expectedDbType.Value);
@@ -83,11 +79,11 @@ namespace EFCore.OpenEdge.FunctionalTests.Unit.TypeMapping
                 new object[] { "smallint", typeof(short) },
                 new object[] { "short", typeof(short) },
                 new object[] { "tinyint", typeof(byte) },
-                
+
                 // Boolean types
                 new object[] { "bit", typeof(bool) },
                 new object[] { "logical", typeof(bool) },
-                
+
                 // String types
                 new object[] { "char", typeof(string) },
                 new object[] { "character", typeof(string) },
@@ -97,9 +93,9 @@ namespace EFCore.OpenEdge.FunctionalTests.Unit.TypeMapping
                 new object[] { "text", typeof(string) },
                 new object[] { "clob", typeof(string) },
                 new object[] { "recid", typeof(string) },
-                
+
                 // Date/Time types
-                new object[] { "date", typeof(DateTime) },
+                new object[] { "date", typeof(DateOnly) },
                 new object[] { "datetime", typeof(DateTime) },
                 new object[] { "datetime2", typeof(DateTime) },
                 new object[] { "smalldatetime", typeof(DateTime) },
@@ -107,7 +103,7 @@ namespace EFCore.OpenEdge.FunctionalTests.Unit.TypeMapping
                 new object[] { "time", typeof(TimeSpan) },
                 new object[] { "datetime-tz", typeof(DateTimeOffset) },
                 new object[] { "datetimeoffset", typeof(DateTimeOffset) },
-                
+
                 // Numeric types
                 new object[] { "decimal", typeof(decimal) },
                 new object[] { "dec", typeof(decimal) },
@@ -118,7 +114,7 @@ namespace EFCore.OpenEdge.FunctionalTests.Unit.TypeMapping
                 new object[] { "float", typeof(double) },
                 new object[] { "double", typeof(double) },
                 new object[] { "double precision", typeof(double) },
-                
+
                 // Binary types
                 new object[] { "binary", typeof(byte[]) },
                 new object[] { "varbinary", typeof(byte[]) },
@@ -128,18 +124,20 @@ namespace EFCore.OpenEdge.FunctionalTests.Unit.TypeMapping
                 new object[] { "image", typeof(byte[]) }
             };
 
+        /// <summary>Checks the CLR type chosen when scaffolding a column.</summary>
         [Theory]
         [MemberData(nameof(StoreTypeMappingData))]
         public void FindMapping_WithStoreTypeName_ShouldReturnCorrectClrType(string storeTypeName, Type expectedClrType)
         {
             // Act
-            var result = _typeMappingSource.FindMapping(storeTypeName);
+            RelationalTypeMapping result = this._typeMappingSource.FindMapping(storeTypeName);
 
             // Assert
             result.Should().NotBeNull();
             result.ClrType.Should().Be(expectedClrType);
         }
 
+        /// <summary>Checks that store type names ignore case.</summary>
         [Theory]
         [InlineData("BIGINT")] // Test case insensitivity
         [InlineData("VARCHAR")]
@@ -147,12 +145,13 @@ namespace EFCore.OpenEdge.FunctionalTests.Unit.TypeMapping
         public void FindMapping_WithStoreTypeName_ShouldBeCaseInsensitive(string storeTypeName)
         {
             // Act
-            var result = _typeMappingSource.FindMapping(storeTypeName);
+            RelationalTypeMapping result = this._typeMappingSource.FindMapping(storeTypeName);
 
             // Assert
             result.Should().NotBeNull("mapping should be case insensitive");
         }
-        
+
+        /// <summary>Checks the mapping of floating-point store types.</summary>
         [Theory]
         [InlineData("float(15)", typeof(double))] // Should map to double by default
         [InlineData("real", typeof(float))] // Real should map to float
@@ -160,18 +159,19 @@ namespace EFCore.OpenEdge.FunctionalTests.Unit.TypeMapping
         public void FindMapping_WithFloatTypes_ShouldSelectCorrectType(string storeType, Type expectedClrType)
         {
             // Act
-            var result = _typeMappingSource.FindMapping(storeType);
+            RelationalTypeMapping result = this._typeMappingSource.FindMapping(storeType);
 
             // Assert
             result.Should().NotBeNull();
             result.ClrType.Should().Be(expectedClrType);
         }
 
+        /// <summary>Checks that unknown store types have no mapping.</summary>
         [Fact]
         public void FindMapping_WithUnknownStoreType_ShouldReturnNull()
         {
             // Act
-            var result = _typeMappingSource.FindMapping("unknowntype");
+            RelationalTypeMapping result = this._typeMappingSource.FindMapping("unknowntype");
 
             // Assert
             result.Should().BeNull();
