@@ -62,10 +62,10 @@ This phase translates the generic LINQ expression tree into a relational-specifi
 *   **Input:** `SelectExpression` tree with parameter placeholders.
 *   **Output:** `SelectExpression` tree with literal values for `OFFSET`/`FETCH` and converted boolean parameters.
 *   **Component:** `OpenEdgeParameterBasedSqlProcessor`.
-*   **Responsibility:** This is an intermediate stage that has access to both the query expression and the actual parameter values.
-*   **OpenEdge Customizations:**
-    *   **OffsetValueInliningExpressionVisitor:** OpenEdge SQL requires `OFFSET` and `FETCH` clauses to use literal integer values, not parameters. This visitor finds `SqlParameterExpression` nodes for `Offset` and `Limit` and replaces them with `SqlConstantExpression` nodes containing the actual integer values.
-    *   **BooleanParameterConversionVisitor:** Converts boolean parameters to integer constants (0/1) for comparisons, since OpenEdge stores booleans as integers.
+
+After EF Core processes nullability, `ParameterInliningVisitor` replaces paging parameters with integer literals in each `SELECT`, including subqueries. It also translates boolean values in equality and inequality comparisons to `0` or `1`.
+
+The visitor reads runtime values through EF Core 11's `ParametersCacheDecorator.GetAndDisableCaching()`. This prevents EF from reusing a command containing values from a previous execution. Queries that use ordinary bound parameters remain eligible for caching.
 
 ---
 

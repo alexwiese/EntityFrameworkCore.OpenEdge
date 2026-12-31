@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>EntityFrameworkCore.OpenEdge</AssemblyName>
     <RootNamespace>EntityFrameworkCore.OpenEdge</RootNamespace>
     <LangVersion>latest</LangVersion>
@@ -17,8 +17,11 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarningsAsErrors />
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-    <Version>9.0.7</Version>
+    <Version>11.0.0</Version>
     <PackageReleaseNotes>
+      - Version 11.0.0
+        - Updated to EF Core 11.0.1 and .NET 11
+
       - Version 9.0.7
         - Extended support for datetimezone type
         - Fixed inline fetch/offset statements being cached incorrectly
@@ -49,9 +52,9 @@
 
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.6" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="9.0.6" />
-    <PackageReference Include="System.Data.Odbc" Version="9.0.6" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.1" />
+    <PackageReference Include="System.Data.Odbc" Version="11.0.1" />
   </ItemGroup>
 
 </Project>
