@@ -78,7 +78,7 @@ The visitor reads runtime values through EF Core 11's `ParametersCacheDecorator.
     *   **Parameters** — `VisitSqlParameter` registers one binding per occurrence in SQL order. `OpenEdgeSqlGenerationHelper` preserves distinct parameter names for EF Core and emits a `?` placeholder for ODBC.
     *   **Paging:** Generates the `OFFSET <literal> ROWS FETCH NEXT <literal> ROWS ONLY` clause. It intentionally skips the `TOP` clause to avoid conflicts (`GenerateLimitOffset`, `GenerateTop`).
     *   **Boolean Projections:** Wraps boolean expressions in `SELECT` clauses with `CASE WHEN ... THEN 1 ELSE 0 END` (`VisitProjection`).
-    *   **Functions:** Casts the result of `COUNT(*)` to `INT` to align with EF Core's expectations (`VisitSqlFunction`).
+    *   **Functions** — `VisitSqlFunction` casts `COUNT` to `INT` for LINQ `Count()` and preserves OpenEdge's 64-bit result for `LongCount()`.
     *   **Literals:** Formats `DateTime` constants into the OpenEdge-specific `{ ts '...' }` syntax (`VisitConstant`).
     *   **EXISTS:** Implements a workaround for `EXISTS` conditionals by selecting from the `pub."_File"` metaschema table (`VisitConditional`).
 
